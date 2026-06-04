@@ -27,7 +27,7 @@ internal static class Program
         new(0.86, new(255, 200, 64)),
         new(1.00, new(255, 255, 255)));
 
-    private const int MaxIterations = 40;
+    private const int MaxIterations = 120;
     private const double EscapeRadius = 2.0;
     private const double YMin = -1.2;
     private const double YMax = 1.2;
@@ -36,7 +36,7 @@ internal static class Program
     private static readonly double _xMin = 0.0 - _xRange / 2;
     private static readonly double _xMax = 0.0 + _xRange / 2;
 
-    private static readonly JuliaRenderer _julia = new(MaxIterations, EscapeRadius, _gradient.ColourFor);
+    private static readonly JuliaRenderer _julia = new(MaxIterations, EscapeRadius, _gradient.LookupUint);
 
     private static readonly TimeSpan _animationTime = TimeSpan.FromSeconds(5);
     private static readonly Complex[] _keyframes =
@@ -108,8 +108,14 @@ internal static class Program
         foreach (var kb in input.Keyboards)
             kb.KeyDown += (_, key, _) =>
             {
-                if (key == Key.Escape) _window.Close();
-                if (key == Key.F2) _showFps = !_showFps;
+                if (key == Key.Escape || key == Key.Q)
+                {
+                    _window.Close();
+                }
+                if (key == Key.F2)
+                {
+                    _showFps = !_showFps;
+                }
             };
 
         _vao = _gl.GenVertexArray();

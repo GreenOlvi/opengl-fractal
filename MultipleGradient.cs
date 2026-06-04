@@ -6,29 +6,40 @@ public readonly record struct ColourAnchor(double Position, Rgb Colour);
 
 public sealed class MultipleGradient(params ColourAnchor[] Anchors)
 {
-    public Rgb ColourFor(double distance)
+    private const int LutSize = 1024;
+
+    private readonly uint[] _lut = BuildLut(Anchors);
+
+    public uint LookupUint(double distance) => _lut[(int)(Math.Clamp(distance, 0.0, 1.0) * (LutSize - 1))];
+
+    private static uint[] BuildLut(ColourAnchor[] anchors)
     {
-        if (distance <= 0.0)
+        var lut = new uint[LutSize];
+        for (var i = 0; i < LutSize; i++)
         {
-            return Anchors[0].Colour;
+            lut[i] = Color.FromRgb(Compute(anchors, i / (double)(LutSize - 1)));
         }
+        return lut;
+    }
 
-        if (distance >= 1.0)
-        {
-            return Anchors[^1].Colour;
-        }
+    public Rgb ColourFor(double distance) => Compute(Anchors, distance);
 
-        for (var i = 1; i < Anchors.Length; i++)
+    private static Rgb Compute(ColourAnchor[] anchors, double distance)
+    {
+        if (distance <= 0.0) return anchors[0].Colour;
+        if (distance >= 1.0) return anchors[^1].Colour;
+
+        for (var i = 1; i < anchors.Length; i++)
         {
-            if (distance <= Anchors[i].Position)
+            if (distance <= anchors[i].Position)
             {
-                var left = Anchors[i - 1];
-                var right = Anchors[i];
+                var left = anchors[i - 1];
+                var right = anchors[i];
                 var f = (distance - left.Position) / (right.Position - left.Position);
                 return LerpRgb(left.Colour, right.Colour, f);
             }
         }
 
-        return Anchors[^1].Colour;
+        return anchors[^1].Colour;
     }
 }
