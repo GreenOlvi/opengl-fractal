@@ -8,7 +8,7 @@ namespace Silk;
 
 internal static class Program
 {
-    private const int MaxIterations = 120;
+    private const int MaxIterations = 100;
     private const double YMin = -1.2;
     private const double YMax = 1.2;
 
@@ -31,13 +31,14 @@ internal static class Program
 
     private static readonly MultipleGradient _gradient = new(
         new(0.00, new(0, 0, 0)),
-        new(0.16, new(32, 16, 96)),
-        new(0.42, new(0, 128, 255)),
-        new(0.64, new(255, 64, 128)),
-        new(0.86, new(255, 200, 64)),
+        new(0.12, new(10, 0, 30)),
+        new(0.30, new(80, 0, 200)),
+        new(0.50, new(0, 255, 220)),
+        new(0.65, new(255, 0, 150)),
+        new(0.82, new(200, 255, 0)),
         new(1.00, new(255, 255, 255)));
 
-    private static readonly TimeSpan _animationTime = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _animationTime = TimeSpan.FromSeconds(10);
     private static readonly Complex[] _keyframes =
     [
         new(-0.5125, 0.5213),
