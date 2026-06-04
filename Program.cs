@@ -1,3 +1,4 @@
+using System.Numerics;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
@@ -18,10 +19,40 @@ internal static class Program
     private static uint _vao;
     private static uint _shader;
 
+    private static readonly MultipleGradient _gradient = new(
+        new(0.00, new(0, 0, 0)),
+        new(0.16, new(32, 16, 96)),
+        new(0.42, new(0, 128, 255)),
+        new(0.64, new(255, 64, 128)),
+        new(0.86, new(255, 200, 64)),
+        new(1.00, new(255, 255, 255)));
+
+    private const int MaxIterations = 40;
+    private const double EscapeRadius = 2.0;
+    private const double YMin = -1.2;
+    private const double YMax = 1.2;
+
+    private static readonly double _xRange = (YMax - YMin) * VirtualWidth / VirtualHeight;
+    private static readonly double _xMin = 0.0 - _xRange / 2;
+    private static readonly double _xMax = 0.0 + _xRange / 2;
+
+    private static readonly JuliaRenderer _julia = new(MaxIterations, EscapeRadius, _gradient.ColourFor);
+
+    private static readonly TimeSpan _animationTime = TimeSpan.FromSeconds(5);
+    private static readonly Complex[] _keyframes =
+    [
+        new(-0.5125, 0.5213),
+        new(-0.8, 0.156),
+        new(-0.7, 0.27015),
+        new(0.285, 0.01),
+        new(-0.4, 0.6),
+        new(-0.835, -0.2321),
+        new(-0.75, 0.11),
+    ];
+
     private static double _time;
 
-    // FPS counter
-    private static bool _showFps = true;   // toggle with F2
+    private static bool _showFps = true;
     private static double _fpsTimer;
     private static int _frameCount;
     private static int _fps;
@@ -53,7 +84,7 @@ internal static class Program
         }
         """;
 
-    public static void Main(string[] args)
+    public static void Main()
     {
         var options = WindowOptions.Default with
         {
@@ -81,10 +112,8 @@ internal static class Program
                 if (key == Key.F2) _showFps = !_showFps;
             };
 
-        // Fullscreen quad — no vertex data needed, positions are in the shader
         _vao = _gl.GenVertexArray();
 
-        // Texture
         _texture = _gl.GenTexture();
         _gl.BindTexture(TextureTarget.Texture2D, _texture);
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
@@ -93,7 +122,6 @@ internal static class Program
             (uint)VirtualWidth, (uint)VirtualHeight, 0,
             PixelFormat.Rgba, PixelType.UnsignedByte, ReadOnlySpan<byte>.Empty);
 
-        // Shader
         _shader = BuildShader(VertSrc, FragSrc);
     }
 
@@ -101,7 +129,6 @@ internal static class Program
     {
         _time += dt;
 
-        // Update FPS once per second
         _frameCount++;
         _fpsTimer += dt;
         if (_fpsTimer >= 1.0)
@@ -114,14 +141,11 @@ internal static class Program
 
     private static void OnRender(double dt)
     {
-        // --- draw your scene here ---
         DrawScene(_time);
-        // ----------------------------
 
-        // Upload pixel buffer to texture
         _gl.BindTexture(TextureTarget.Texture2D, _texture);
         _gl.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0,
-            (uint)VirtualWidth, (uint)VirtualHeight,
+            VirtualWidth, VirtualHeight,
             PixelFormat.Rgba, PixelType.UnsignedByte, _buffer.GetBytes());
 
         // Blit fullscreen quad
@@ -131,44 +155,31 @@ internal static class Program
         _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4);
     }
 
-    // -------------------------------------------------------------------------
-    // Your drawing code goes here
-    // -------------------------------------------------------------------------
     private static void DrawScene(double time)
     {
         _buffer.Clear(Color.Black);
 
-        // Animated background grid
-        for (int y = 0; y < VirtualHeight; y += 16)
-            _buffer.DrawLine(0, y, VirtualWidth - 1, y, Color.FromRgb(30, 30, 80));
-        for (int x = 0; x < VirtualWidth; x += 16)
-            _buffer.DrawLine(x, 0, x, VirtualHeight - 1, Color.FromRgb(30, 30, 80));
+        var keyframe = (int)(time / _animationTime.TotalSeconds) % _keyframes.Length;
+        var d = (time % _animationTime.TotalSeconds) / _animationTime.TotalSeconds;
+        var prevKeyframe = _keyframes[keyframe];
+        var nextKeyframe = _keyframes[(keyframe + 1) % _keyframes.Length];
+        var c = Lerp(EaseInOutQuad(d), prevKeyframe, nextKeyframe);
 
-        // Bouncing ball
-        double bx = (Math.Sin(time * 1.3) * 0.5 + 0.5) * (VirtualWidth - 20) + 10;
-        double by = (Math.Sin(time * 0.9) * 0.5 + 0.5) * (VirtualHeight - 20) + 10;
-        _buffer.DrawCircle((int)bx, (int)by, 8, Color.Yellow);
-        _buffer.FillRect((int)bx - 6, (int)by - 6, 12, 12, Color.FromRgb(200, 180, 0));
+        _julia.Render(_buffer, _xMin, _xMax, YMin, YMax, c);
 
-        // Rotating line star
-        int cx = VirtualWidth / 2, cy = VirtualHeight / 2;
-        for (int i = 0; i < 8; i++)
-        {
-            double angle = time + i * Math.PI / 4;
-            int ex = cx + (int)(Math.Cos(angle) * 40);
-            int ey = cy + (int)(Math.Sin(angle) * 40);
-            _buffer.DrawLine(cx, cy, ex, ey, Color.Cyan);
-        }
-
-        // Border
-        _buffer.DrawRect(0, 0, VirtualWidth, VirtualHeight, Color.White);
-
-        // FPS overlay (toggle with F2)
         if (_showFps)
+        {
             _buffer.DrawStringShadow(2, 2, $"FPS:{_fps}", Color.Green);
+        }
     }
 
-    // -------------------------------------------------------------------------
+    static Complex Lerp(double distance, Complex a, Complex b) =>
+        a + (b - a) * Math.Clamp(distance, 0.0, 1.0);
+
+    static double EaseInOutQuad(double d) =>
+        d < 0.5
+            ? 2 * d * d
+            : 1 - (-2 * d + 2) * (-2 * d + 2) / 2;
 
     private static uint BuildShader(string vertSrc, string fragSrc)
     {
