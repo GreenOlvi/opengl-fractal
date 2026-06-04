@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using static Silk.RgbExtensions;
 
 namespace Silk;
@@ -6,11 +7,13 @@ public readonly record struct ColourAnchor(double Position, Rgb Colour);
 
 public sealed class MultipleGradient(params ColourAnchor[] Anchors)
 {
-    private const int LutSize = 1024;
+    public const int LutSize = 1024;
 
     private readonly uint[] _lut = BuildLut(Anchors);
 
     public uint LookupUint(double distance) => _lut[(int)(Math.Clamp(distance, 0.0, 1.0) * (LutSize - 1))];
+
+    public ReadOnlySpan<byte> GetLutBytes() => MemoryMarshal.AsBytes(_lut.AsSpan());
 
     private static uint[] BuildLut(ColourAnchor[] anchors)
     {
