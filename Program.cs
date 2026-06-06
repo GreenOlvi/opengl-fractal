@@ -71,7 +71,7 @@ internal static class Program
         """;
 
     // language=glsl
-    private const string FragSrc = """
+    private const string JuliaSrc = """
         #version 330 core
         in vec2 vUv;
         uniform vec2  uC;
@@ -91,14 +91,64 @@ internal static class Program
         void main() {
             vec2 z = vec2(
                 uXMin + vUv.x * (uXMax - uXMin),
-                uYMin + vUv.y * (uYMax - uYMin)
-            );
+                uYMin + vUv.y * (uYMax - uYMin));
 
             int n = 0;
             for (int i = 0; i < uMaxIterations; i++) {
                 if (dot(z, z) > uEscapeRadius2) break;
                 z = vec2(z.x * z.x - z.y * z.y + uC.x,
-                         2.0 * z.x * z.y         + uC.y);
+                    2.0 * z.x * z.y + uC.y);
+                n = i + 1;
+            }
+
+            float d;
+            if (n >= uMaxIterations) {
+                d = 0.0;
+            } else {
+                float smoothN = float(n) + 1.0 - log2(0.5 * log(dot(z, z)));
+                d = clamp(smoothN / float(uMaxIterations), 0.0, 1.0);
+            }
+
+            fragColor = texture(uGradient, vec2(d, 0.5));
+
+            // Composite HUD over the top-left corner, alpha-blended
+            vec2 px = vUv * uWindowSize;
+            if (px.x < uHudSize.x && px.y < uHudSize.y) {
+                vec4 hud = texture(uHud, px / uHudSize);
+                fragColor = mix(fragColor, hud, hud.a * uHudVisible);
+            }
+        }
+        """;
+
+    // language=glsl
+    private const string MandelbrotSrc = """
+        #version 330 core
+        in vec2 vUv;
+        uniform float uXMin;
+        uniform float uXMax;
+        uniform float uYMin;
+        uniform float uYMax;
+        uniform int   uMaxIterations;
+        uniform float uEscapeRadius2;
+        uniform sampler2D uGradient;
+        uniform sampler2D uHud;
+        uniform vec2      uHudSize;
+        uniform vec2      uWindowSize;
+        uniform float     uHudVisible;
+        out vec4 fragColor;
+
+        void main() {
+            vec2 c = vec2(
+                uXMin + vUv.x * (uXMax - uXMin),
+                uYMin + vUv.y * (uYMax - uYMin));
+
+            vec2 z = vec2(.0, .0);
+
+            int n = 0;
+            for (int i = 0; i < uMaxIterations; i++) {
+                if (dot(z, z) > uEscapeRadius2) break;
+                z = vec2(z.x * z.x - z.y * z.y + c.x,
+                    2.0 * z.x * z.y + c.y);
                 n = i + 1;
             }
 
@@ -153,7 +203,7 @@ internal static class Program
             };
 
         _vao = _gl.GenVertexArray();
-        _shader = BuildShader(VertSrc, FragSrc);
+        _shader = BuildShader(VertSrc, MandelbrotSrc);
 
         // Upload the gradient LUT as a 1×LutSize texture — done once, never changes
         _gradientTexture = _gl.GenTexture();
